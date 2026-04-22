@@ -40,18 +40,31 @@ export default async function handler(req, res) {
     const movies = data.results.map((page) => {
       const props = page.properties;
 
-      // 영화 제목 (title 타입)
-      const title = props['이름']?.title?.[0]?.plain_text || '제목 없음';
+      // 영화 제목
+      const title = props['제목']?.title?.[0]?.plain_text || '제목 없음';
 
-      // 다중선택 태그 (CQ, HENDY)
-      const tagOptions = props['태그']?.multi_select || [];
-      const tags = tagOptions.map((t) => t.name.toLowerCase()); // ['cq', 'hendy']
+      // 추천인 다중선택 → ['cq', 'hendy']
+      const tagOptions = props['추천인']?.multi_select || [];
+      const tags = tagOptions.map((t) => t.name.toLowerCase());
 
-      // CQ 리뷰
-      const cqReview = props['CQ리뷰']?.rich_text?.[0]?.plain_text || '';
+      // 리뷰 전체 텍스트
+      const rawReview = props['리뷰']?.rich_text?.map((r) => r.plain_text).join('') || '';
 
-      // HENDY 리뷰
-      const hendyReview = props['HENDY리뷰']?.rich_text?.[0]?.plain_text || '';
+      // CQ / HENDY 리뷰 파싱
+      let cqReview = '';
+      let hendyReview = '';
+
+      if (tags.length === 1) {
+        // 추천인이 하나면 리뷰 전체가 그 사람 것
+        if (tags.includes('cq')) cqReview = rawReview.trim();
+        if (tags.includes('hendy')) hendyReview = rawReview.trim();
+      } else {
+        // 둘 다 있으면 "CQ\n내용\n\nHENDY\n내용" 형태로 파싱
+        const cqMatch = rawReview.match(/CQ\s*\n([\s\S]*?)(?=HENDY\s*\n|$)/i);
+        const hendyMatch = rawReview.match(/HENDY\s*\n([\s\S]*?)(?=CQ\s*\n|$)/i);
+        cqReview = cqMatch ? cqMatch[1].trim() : '';
+        hendyReview = hendyMatch ? hendyMatch[1].trim() : '';
+      }
 
       return { title, tags, cqReview, hendyReview };
     });
