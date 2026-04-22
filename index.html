@@ -217,6 +217,26 @@
       line-height: 1.6;
     }
 
+    /* 로딩 상태 */
+    .loading {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 80px 0;
+      font-size: 13px;
+      color: var(--gray);
+      letter-spacing: 0.15em;
+    }
+
+    /* 에러 상태 */
+    .error-msg {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 80px 0;
+      font-size: 13px;
+      color: var(--hendy);
+      letter-spacing: 0.1em;
+    }
+
     /* FOOTER */
     footer {
       text-align: center;
@@ -248,60 +268,16 @@
 </header>
 
 <div class="filter-wrap">
-  <button class="filter-btn active" onclick="filterMovies('all')">전체</button>
-  <button class="filter-btn cq-filter" onclick="filterMovies('cq')">CQ 픽</button>
-  <button class="filter-btn hendy-filter" onclick="filterMovies('hendy')">HENDY 픽</button>
-  <button class="filter-btn" onclick="filterMovies('both')">공통 추천</button>
+  <button class="filter-btn active" data-filter="all" onclick="filterMovies(this, 'all')">전체</button>
+  <button class="filter-btn cq-filter" data-filter="cq" onclick="filterMovies(this, 'cq')">CQ 픽</button>
+  <button class="filter-btn hendy-filter" data-filter="hendy" onclick="filterMovies(this, 'hendy')">HENDY 픽</button>
+  <button class="filter-btn" data-filter="both" onclick="filterMovies(this, 'both')">공통 추천</button>
 </div>
 
 <div class="divider"></div>
 
 <div class="movie-grid" id="movieGrid">
-
-  <div class="movie-card" data-tags="cq hendy">
-    <div class="card-tags">
-      <span class="tag cq">CQ</span>
-      <span class="tag hendy">HENDY</span>
-    </div>
-    <div class="movie-title">다크나이트</div>
-    <div class="reviews">
-      <div class="review-item">
-        <span class="review-who cq">CQ</span>
-        <span class="review-text">너무 좋았다. 조커 너무 좋아.</span>
-      </div>
-      <div class="review-item">
-        <span class="review-who hendy">HENDY</span>
-        <span class="review-text">사람 다 죽여!</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="movie-card" data-tags="hendy">
-    <div class="card-tags">
-      <span class="tag hendy">HENDY</span>
-    </div>
-    <div class="movie-title">귀멸의 칼날</div>
-    <div class="reviews">
-      <div class="review-item">
-        <span class="review-who hendy">HENDY</span>
-        <span class="review-text">덕질 할 수 있겠다.</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="movie-card" data-tags="cq">
-    <div class="card-tags">
-      <span class="tag cq">CQ</span>
-    </div>
-    <div class="movie-title">체인소맨</div>
-    <div class="reviews">
-      <div class="review-item">
-        <span class="review-who cq">CQ</span>
-        <span class="review-text">폭발 레퍼런스 너무 좋다.</span>
-      </div>
-    </div>
-  </div>
-
+  <div class="loading">LOADING...</div>
 </div>
 
 <footer>
@@ -309,26 +285,115 @@
 </footer>
 
 <script>
-  function filterMovies(type) {
-    const cards = document.querySelectorAll('.movie-card');
-    const btns = document.querySelectorAll('.filter-btn');
+  let currentFilter = 'all';
 
-    btns.forEach(b => b.classList.remove('active'));
-    event.target.classList.add('active');
+  // 현재 환경에 맞는 API URL 자동 감지
+  // 로컬에서 테스트할 땐 Vercel dev 서버(localhost:3000) 기준
+  const API_URL = '/api/movies';
 
-    cards.forEach(card => {
-      const tags = card.dataset.tags;
-      if (type === 'all') {
-        card.classList.remove('hidden');
-      } else if (type === 'cq') {
-        card.classList.toggle('hidden', !tags.includes('cq'));
-      } else if (type === 'hendy') {
-        card.classList.toggle('hidden', !tags.includes('hendy'));
-      } else if (type === 'both') {
-        card.classList.toggle('hidden', !(tags.includes('cq') && tags.includes('hendy')));
+  async function loadMovies() {
+    const grid = document.getElementById('movieGrid');
+    grid.innerHTML = '<div class="loading">LOADING...</div>';
+
+    try {
+      const res = await fetch(API_URL);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+
+      if (!data.movies || data.movies.length === 0) {
+        grid.innerHTML = '<div class="loading">등록된 영화가 없습니다.</div>';
+        return;
       }
+
+      renderMovies(data.movies);
+    } catch (err) {
+      console.error('Failed to load movies:', err);
+      grid.innerHTML = `<div class="error-msg">데이터를 불러오지 못했습니다.<br><small>${err.message}</small></div>`;
+    }
+  }
+
+  function renderMovies(movies) {
+    const grid = document.getElementById('movieGrid');
+
+    const html = movies.map((movie) => {
+      const tags = movie.tags; // ['cq'], ['hendy'], ['cq','hendy']
+      const tagStr = tags.join(' '); // data-tags 속성용
+
+      // 태그 뱃지 HTML
+      const tagBadges = tags
+        .map(t => `<span class="tag ${t}">${t.toUpperCase()}</span>`)
+        .join('');
+
+      // 리뷰 HTML — 해당 태그가 있을 때만 표시
+      const cqReview = tags.includes('cq') && movie.cqReview
+        ? `<div class="review-item">
+            <span class="review-who cq">CQ</span>
+            <span class="review-text">${escapeHtml(movie.cqReview)}</span>
+           </div>`
+        : '';
+
+      const hendyReview = tags.includes('hendy') && movie.hendyReview
+        ? `<div class="review-item">
+            <span class="review-who hendy">HENDY</span>
+            <span class="review-text">${escapeHtml(movie.hendyReview)}</span>
+           </div>`
+        : '';
+
+      return `
+        <div class="movie-card" data-tags="${tagStr}">
+          <div class="card-tags">${tagBadges}</div>
+          <div class="movie-title">${escapeHtml(movie.title)}</div>
+          <div class="reviews">
+            ${cqReview}
+            ${hendyReview}
+          </div>
+        </div>`;
+    }).join('');
+
+    grid.innerHTML = html;
+
+    // 현재 필터 다시 적용
+    applyFilter(currentFilter);
+  }
+
+  function filterMovies(btn, type) {
+    currentFilter = type;
+
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    applyFilter(type);
+  }
+
+  function applyFilter(type) {
+    document.querySelectorAll('.movie-card').forEach(card => {
+      const tags = card.dataset.tags || '';
+      let visible = false;
+
+      if (type === 'all') {
+        visible = true;
+      } else if (type === 'cq') {
+        visible = tags.includes('cq');
+      } else if (type === 'hendy') {
+        visible = tags.includes('hendy');
+      } else if (type === 'both') {
+        visible = tags.includes('cq') && tags.includes('hendy');
+      }
+
+      card.classList.toggle('hidden', !visible);
     });
   }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // 페이지 로드 시 실행
+  loadMovies();
 </script>
 
 </body>
